@@ -7,7 +7,7 @@
     "dev:terra": "vite apps/terra-exchange --host",
     "dev:dial": "vite apps/the-dial --host",
     "dev:spidey": "vite apps/spidey --host",
-    "build": "tsc --noEmit && vite build apps/terra-exchange && vite build apps/the-dial && vite build apps/spidey",
+    "build": "tsc --noEmit && vite build apps/terra-exchange && vite build apps/the-dial && vite build apps/spidey && node -e \"require('fs').copyFileSync('home/index.html', 'dist/index.html')\"",
     "preview": "vite preview --outDir dist --host",
     "test": "vitest run"
   },
