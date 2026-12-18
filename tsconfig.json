@@ -13,7 +13,8 @@
     "skipLibCheck": true,
     "noEmit": true,
     "isolatedModules": true,
-    "types": ["vite/client", "vite-plugin-pwa/client"]
+    "types": ["vite/client", "vite-plugin-pwa/client"],
+    "paths": { "@shared/*": ["./shared/*"] }
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["apps/*/src", "apps/*/vite.config.ts", "shared", "vitest.config.ts"]
 }

@@ -1,0 +1,111 @@
+@import "tailwindcss";
+@source "../../../shared"; /* the shared UI kit lives outside this app */
+/* Bundled (offline) fonts, Latin subset only: condensed comic-and-HUD lettering, mono for numbers. */
+@import "@fontsource/barlow-condensed/latin-500.css";
+@import "@fontsource/barlow-condensed/latin-600.css";
+@import "@fontsource/barlow-condensed/latin-700.css";
+@import "@fontsource/barlow-condensed/latin-700-italic.css";
+@import "@fontsource/barlow-condensed/latin-800-italic.css";
+@import "@fontsource/jetbrains-mono/latin-400.css";
+@import "@fontsource/jetbrains-mono/latin-700.css";
+
+/* Spider-Man: black and charcoal, bright red, electric-blue technology. The zinc scale is remapped to a cool charcoal. */
+@theme {
+  --font-sans: "Barlow Condensed", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-display: "Barlow Condensed", sans-serif;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --color-zinc-50: #f6f7f9;
+  --color-zinc-100: #eceef2;
+  --color-zinc-300: #c7cbd3;
+  --color-zinc-400: #9aa0aa;
+  --color-zinc-500: #6f7580;
+  --color-zinc-600: #4a4f58;
+  --color-zinc-700: #2d3038;
+  --color-zinc-800: #1d1f25;
+  --color-zinc-900: #14161a;
+  --color-zinc-950: #0a0b0d;
+  --color-gain: #4ade80; /* valid allocations, available resources */
+  --color-loss: #f87171; /* unavailable, invalid */
+  --color-neg: #8fb4d9;
+  --color-warn: #fbbf24;
+}
+@theme inline {
+  --color-acc: var(--acc);
+  --color-acc2: var(--acc2);
+}
+:root {
+  --acc: #ff2e43; /* red */
+  --acc2: #38b6ff; /* electric blue: technology */
+  color-scheme: dark;
+}
+html,
+body {
+  background: #0a0b0d;
+  color: #eceef2;
+}
+body {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  font-size: 18px; /* condensed faces run narrow */
+  font-variant-numeric: tabular-nums;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  touch-action: manipulation;
+  overscroll-behavior-y: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* angular cards: cuts on the top-right and bottom-left corners; --c sets the cut */
+@utility chamfer {
+  clip-path: polygon(0 0, calc(100% - var(--c, 12px)) 0, 100% var(--c, 12px), 100% 100%, var(--c, 12px) 100%, 0 calc(100% - var(--c, 12px)));
+}
+
+@layer components {
+  .btn {
+    --c: 7px;
+    @apply chamfer min-h-11 px-3 text-[16px] font-bold tracking-wide uppercase transition-transform active:scale-[.98] disabled:opacity-35 disabled:active:scale-100;
+  }
+  .btn-default {
+    @apply bg-zinc-800 text-zinc-100 active:bg-zinc-700;
+  }
+  .btn-acc {
+    @apply bg-acc text-black active:brightness-110;
+  }
+  .btn-danger {
+    @apply bg-red-800 text-white active:bg-red-700;
+  }
+  .btn-ghost {
+    @apply bg-zinc-950 text-zinc-300 ring-1 ring-zinc-700 ring-inset active:bg-zinc-800;
+  }
+  /* 16px minimum: iOS Safari zooms the page when a smaller input gets focus */
+  .field {
+    @apply h-11 w-full min-w-0 rounded-sm bg-zinc-950 px-3 font-mono text-[16px] text-zinc-100 ring-1 ring-zinc-700 placeholder:font-sans placeholder:text-zinc-500 focus:ring-acc2 focus:outline-none;
+  }
+  .label {
+    @apply text-[12px] font-semibold tracking-[0.14em] text-zinc-400 uppercase;
+  }
+  /* HUD tick on header bars: two blue signal bars and a red bar */
+  .stripes {
+    width: 26px;
+    height: 5px;
+    flex-shrink: 0;
+    background: linear-gradient(90deg, var(--acc2) 0 3px, transparent 3px 6px, var(--acc2) 6px 9px, transparent 9px 12px, var(--acc) 12px 100%);
+    transform: skewX(-30deg);
+  }
+  .halftone {
+    background-image: radial-gradient(circle, var(--acc) 1px, transparent 1.5px);
+    background-size: 7px 7px;
+  }
+}

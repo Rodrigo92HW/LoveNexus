@@ -1,25 +1,26 @@
-# Terra Exchange
+# LoveNexus
 
-Market tracker for **The Gambler** (custom PTA3 class). It's a phone web app (a PWA) laid out for a Samsung S20 FE. It runs offline and stores everything on the device.
+Phone companion apps for the For Love PTA3 campaign, one per character. They live in one repository and share one toolchain. Each app stands alone: it has its own address, Home Screen icon, offline cache and save, and none imports another.
+
+| App | Character | Folder | Address once deployed |
+| --- | --- | --- | --- |
+| Terra Exchange | The Gambler | `apps/terra-exchange` | `…github.io/LoveNexus/terra-exchange/` |
+| Oppenheimer Labs — The Dial | Jessica Oppenheimer | `apps/the-dial` | `…github.io/LoveNexus/the-dial/` |
+| Spider-Man — Stones | Spider-Man | `apps/spidey` | `…github.io/LoveNexus/spidey/` |
 
 ```
 npm install
-npm test          # Market Engine tests (mandatory cases A–K) + render smoke test
-npm run dev       # dev server, also reachable on your LAN
-npm run build     # production build in dist/
+npm test            # every app's tests
+npm run dev:terra   # one app's dev server (also dev:dial, dev:spidey)
+npm run build       # type-checks everything, then builds each app into dist/<app>/
 ```
 
-## Installing on the phone
+`shared/` holds what several apps use: the journal (atomic operations, undo, history), persistence and export, dice, the Health and Threshold engines, and the UI kit. Apps import it as `@shared/...`; each app skins the UI kit through its own `index.css`.
 
-Android only allows a PWA to install and work offline when it is served over **HTTPS**. Plain `http://<pc-ip>` does not qualify.
+`.github/workflows/deploy.yml` runs the tests, builds every app, and publishes `dist/` to GitHub Pages on every push to `main`.
 
-- **Recommended:** upload `dist/` to any static HTTPS host (Netlify, Cloudflare Pages, GitHub Pages). Open the URL in Chrome on the phone, then choose ⋮ → *Add to Home screen* / *Install app*. After that it works with no connection.
-- **Over USB:** run `npm run dev`, then run `adb reverse tcp:5173 tcp:5173` and open `http://localhost:5173` on the phone.
+## Adding a character
 
-Data stays in the browser storage of whichever address it was installed from. Use **Settings → Export JSON** for backups, or to move the save to another address.
-
-## Layout
-
-- `src/engine/`: the Market Engine (no React). Contains the formulas, atomic `commit`/`undo`/`preview`, all operations, the Zod save schema and the default settings.
-- `src/store.ts`: Zustand store, plus autosave to localStorage.
-- `src/screens/`: Market, Trade, Portfolio, Features, History, Settings.
+1. Copy an app folder to `apps/<new-app>/`. Change its `index.html` title, its `vite.config.ts` (manifest names, colours, and `outDir: '../../dist/<new-app>'`), its icons and its `src/`. Keep `resolve: { tsconfigPaths: true }` and the `@source "../../../shared"` line in its `index.css` if it uses `shared/`.
+2. Use a new localStorage key in its store. All apps share one origin, so keys must not collide.
+3. Add `dev:<name>` and a `vite build apps/<new-app>` step to `package.json`. `npm test` finds the new app by itself.

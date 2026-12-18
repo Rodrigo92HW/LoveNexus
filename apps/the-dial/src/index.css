@@ -1,0 +1,145 @@
+@import "tailwindcss";
+@source "../../../shared"; /* the shared UI kit lives outside this app */
+/* Bundled (offline) fonts, same family as the Sheet Generator and Terra Exchange. Latin subset only. */
+@import "@fontsource/orbitron/latin-700.css";
+@import "@fontsource/rajdhani/latin-500.css";
+@import "@fontsource/rajdhani/latin-600.css";
+@import "@fontsource/rajdhani/latin-700.css";
+@import "@fontsource/jetbrains-mono/latin-400.css";
+@import "@fontsource/jetbrains-mono/latin-700.css";
+
+/* Oppenheimer Labs: black panels and hot pink, after Jessica's sheet. The zinc scale is remapped to a plum-tinted black. */
+@theme {
+  --font-sans: "Rajdhani", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-display: "Orbitron", "Rajdhani", sans-serif;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --color-zinc-50: #fbf7fb;
+  --color-zinc-100: #f2ecf3;
+  --color-zinc-300: #cbc2cf;
+  --color-zinc-400: #9d93a3;
+  --color-zinc-500: #71677a;
+  --color-zinc-600: #4b4252;
+  --color-zinc-700: #2f2835;
+  --color-zinc-800: #1f1a23;
+  --color-zinc-900: #151217;
+  --color-zinc-950: #0b090c;
+  --color-gain: #4ade80; /* positive change */
+  --color-loss: #f87171; /* negative change */
+  --color-neg: #93a4cf; /* a negative Dial value: a sacrifice, not a danger */
+  --animate-pop: pop 0.35s ease-out;
+  --animate-jitter: jitter 3.2s steps(1) infinite;
+  @keyframes pop {
+    0% { transform: scale(1.35); }
+    100% { transform: scale(1); }
+  }
+  @keyframes jitter {
+    0%, 100% { transform: none; }
+    92% { transform: translateX(1px) skewX(-4deg); }
+    94% { transform: translateX(-2px); }
+    96% { transform: none; }
+  }
+}
+/* inline: the accent follows the control-state class it sits under, not the value at :root */
+@theme inline {
+  --color-acc: var(--acc);
+  --color-acc2: var(--acc2);
+}
+
+/* Control-state skins. Decorative only: contrast stays the same in every state. */
+:root,
+.ctl-jessica {
+  --acc: #ff3d9a;
+  --acc2: #ffa6d2;
+  --tint: rgb(255 61 154 / 0.07);
+}
+.ctl-intervening {
+  --acc: #ff1fc0;
+  --acc2: #ffa3ea;
+  --tint: rgb(255 31 192 / 0.11);
+}
+.ctl-shared {
+  --acc: #f2367e;
+  --acc2: #ff9ab8;
+  --tint: rgb(190 18 60 / 0.12);
+}
+.ctl-monster {
+  --acc: #f0245e;
+  --acc2: #ff8fae;
+  --tint: rgb(159 18 57 / 0.24);
+}
+
+:root {
+  color-scheme: dark;
+}
+html,
+body {
+  background: #0b090c;
+  color: #f2ecf3;
+}
+body {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  font-size: 17px; /* Rajdhani runs small */
+  font-variant-numeric: tabular-nums;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  touch-action: manipulation;
+  overscroll-behavior-y: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* chamfered corners, like the panels on her sheet; --c sets the cut */
+@utility chamfer {
+  clip-path: polygon(var(--c, 12px) 0, 100% 0, 100% calc(100% - var(--c, 12px)), calc(100% - var(--c, 12px)) 100%, 0 100%, 0 var(--c, 12px));
+}
+
+@layer components {
+  .btn {
+    --c: 7px;
+    @apply chamfer min-h-11 px-3 text-[15px] font-bold tracking-wide uppercase transition-transform active:scale-[.98] disabled:opacity-35 disabled:active:scale-100;
+  }
+  .btn-default {
+    @apply bg-zinc-800 text-zinc-100 active:bg-zinc-700;
+  }
+  .btn-acc {
+    @apply bg-acc text-black active:brightness-110;
+  }
+  .btn-danger {
+    @apply bg-red-700 text-white active:bg-red-600;
+  }
+  .btn-ghost {
+    @apply bg-zinc-950 text-zinc-300 ring-1 ring-zinc-700 ring-inset active:bg-zinc-800;
+  }
+  /* 16px minimum: iOS Safari zooms the page when a smaller input gets focus */
+  .field {
+    @apply h-11 w-full min-w-0 rounded-md bg-zinc-950 px-3 font-mono text-[16px] text-zinc-100 ring-1 ring-zinc-700 placeholder:font-sans placeholder:text-zinc-500 focus:ring-acc focus:outline-none;
+  }
+  .label {
+    @apply text-[11px] font-semibold tracking-[0.12em] text-zinc-400 uppercase;
+  }
+  /* the //// stripes on her sheet's header bars */
+  .stripes {
+    width: 28px;
+    height: 11px;
+    flex-shrink: 0;
+    /* upright bars, then slanted: an angled gradient leaves a sliver at the edge */
+    background: repeating-linear-gradient(90deg, var(--acc) 0 4px, transparent 4px 8px);
+    transform: skewX(-25deg);
+  }
+  .halftone {
+    background-image: radial-gradient(circle, var(--acc) 1px, transparent 1.4px);
+    background-size: 6px 6px;
+  }
+}

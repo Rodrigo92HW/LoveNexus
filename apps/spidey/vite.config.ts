@@ -5,18 +5,20 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   base: './', // works from any static host sub-path
+  build: { outDir: '../../dist/spidey', emptyOutDir: true }, // one site, one folder per app
+  resolve: { tsconfigPaths: true }, // @shared/* → LoveNexus/shared
   plugins: [
     react(),
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg'],
+      includeAssets: ['icon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Terra Exchange',
-        short_name: 'Terra',
-        description: 'The Gambler — market tracker for PTA3',
-        theme_color: '#09090b',
-        background_color: '#09090b',
+        name: 'Spider-Man — Stones',
+        short_name: 'Spidey',
+        description: 'Spider-Man — Stones System companion for PTA3',
+        theme_color: '#0a0b0d',
+        background_color: '#0a0b0d',
         display: 'standalone',
         orientation: 'portrait',
         icons: [
@@ -25,7 +27,7 @@ export default defineConfig({
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2}'] }, // fonts and banners must work offline
+      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2}'] }, // fonts must work offline
     }),
   ],
   test: { include: ['src/**/*.test.{ts,tsx}'] },

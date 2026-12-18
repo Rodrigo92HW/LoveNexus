@@ -1,4 +1,4 @@
-# Builds the app and publishes dist/ to GitHub Pages on every push to main.
+# Builds every app and publishes dist/ (one folder per app) to GitHub Pages on every push to main.
 name: Deploy to GitHub Pages
 
 on:
@@ -28,7 +28,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm test # a broken Market Engine never reaches the phone
+      - run: npm test # a broken engine never reaches a phone
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
