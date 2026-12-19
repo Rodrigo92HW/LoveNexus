@@ -1,27 +1,41 @@
 # LoveNexus
 
-Phone companion apps for the For Love PTA3 campaign, one per character. They live in one repository and share one toolchain. Each app stands alone: it has its own address, Home Screen icon, offline cache and save, and none imports another.
+Companion apps for the For Love campaign, one per character. Install yours on your phone and it opens like a normal app: its own icon, full screen with no browser bar, and it works offline.
 
-| App | Character | Folder | Address once deployed |
-| --- | --- | --- | --- |
-| Terra Exchange | The Gambler | `apps/terra-exchange` | `…github.io/LoveNexus/terra-exchange/` |
-| Oppenheimer Labs — The Dial | Jessica Oppenheimer | `apps/the-dial` | `…github.io/LoveNexus/the-dial/` |
-| Spider-Man — Stones | Spider-Man | `apps/spidey` | `…github.io/LoveNexus/spidey/` |
+| App | Character | Link |
+| --- | --- | --- |
+| Terra Exchange | The Gambler | https://rodrigo92hw.github.io/LoveNexus/terra-exchange/ |
+| The Dial | Jessica Oppenheimer | https://rodrigo92hw.github.io/LoveNexus/the-dial/ |
+| Stones | Spider-Man | https://rodrigo92hw.github.io/LoveNexus/spidey/ |
 
-```
-npm install
-npm test            # every app's tests
-npm run dev:terra   # one app's dev server (also dev:dial, dev:spidey)
-npm run build       # type-checks everything, then builds each app into dist/<app>/
-```
+All of them are also listed at https://rodrigo92hw.github.io/LoveNexus/
 
-`shared/` holds what several apps use: the journal (atomic operations, undo, history), persistence and export, dice, the Health and Threshold engines, and the UI kit. Apps import it as `@shared/...`; each app skins the UI kit through its own `index.css`.
+## Install it on your phone
 
-`.github/workflows/deploy.yml` runs the tests, builds every app, and publishes `dist/` to GitHub Pages on every push to `main`. `home/index.html` is the site's front page, a card per app; the build copies it to `dist/index.html`.
+Open **your character's link** (not the front page), then:
 
-## Adding a character
+**iPhone (Safari)**
+1. Tap the **Share** button (the square with an arrow).
+2. Scroll down and tap **Add to Home Screen**. If you see **Open as Web App**, leave it on.
+3. Tap **Add**.
 
-1. Copy an app folder to `apps/<new-app>/`. Change its `index.html` title, its `vite.config.ts` (manifest names, colours, and `outDir: '../../dist/<new-app>'`), its icons and its `src/`. Keep `resolve: { tsconfigPaths: true }` and the `@source "../../../shared"` line in its `index.css` if it uses `shared/`.
-2. Use a new localStorage key in its store. All apps share one origin, so keys must not collide.
-3. Add `dev:<name>` and a `vite build apps/<new-app>` step to `package.json`, before the step that copies `home/index.html`. `npm test` finds the new app by itself.
-4. Add a card for it to `home/index.html`.
+**Android (Chrome)**
+1. Tap the **⋮** menu.
+2. Tap **Add to Home screen**, then **Install**. (Chrome sometimes offers **Install app** by itself; that works too.)
+
+**Android (Samsung Internet)**
+1. Tap the **≡** menu.
+2. Tap **Add page to**, then **Home screen**.
+
+From then on, always open the app from its **Home Screen icon**.
+
+## Good to know
+
+- **Your save lives on your phone**, inside the installed app. Nothing is sent anywhere.
+- **On iPhone, the icon and Safari keep separate saves.** Install first and play only from the icon. Deleting the icon deletes its save.
+- **Back up now and then:** Settings → **Export JSON**. The same file moves your character to a new phone.
+- **Updates install themselves.** When there's a new version, the app picks it up the next time you open it with internet and may reload once.
+
+---
+
+Building or adding an app: see [DEVELOPING.md](DEVELOPING.md).
