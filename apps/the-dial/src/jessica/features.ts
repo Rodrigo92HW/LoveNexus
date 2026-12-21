@@ -1,5 +1,5 @@
 // Jessica's Feature library as data. Every number a card shows comes from calc(), which receives the
-// current value of the Feature's own Dial statistic. Interactive trackers and calculators live in the UI,
+// turns toward the Feature's own statistic (half its Dial value, see turns()). Interactive trackers and calculators live in the UI,
 // keyed by Feature id; their formulas live in engine.ts.
 import type { FeatureStat, Rules, State } from './schema'
 
@@ -38,6 +38,8 @@ export const BLOOD_PRICE_HP = 20
 export const RAGDOLL_STUN = 15
 export const BURROW_STEALTH = 5
 
+/** Feature numbers count turns toward the statistic: half its Dial value (a turn adds +2), dropping any half. */
+export const turns = (dial: number) => Math.trunc(dial / 2)
 export const saveDC = (d: number) => 12 + d * 2
 export const leapDistance = (r: Rules, spd: number, jumps: number) => r.leap.base + r.leap.perDial * spd + r.leap.perJump * jumps
 export const burrowMove = (d: number) => 3 + 2 * d
@@ -146,8 +148,7 @@ export const FEATURES: FeatureDef[] = [
     actions: ['Complex'],
     text: `Throw a Grappled creature or collide two Grappled creatures with each other. An Accuracy roll of ${RAGDOLL_STUN} or higher applies Stunned.`,
     calc: (d) => [
-      { label: 'Damage', value: `${damageDice(d, d)}d20`, dice: `${damageDice(d, d)}d20` },
-      { label: 'Dice from ATK Combat Stages', value: plus(d) },
+      { label: 'Damage', value: `${Math.max(1, d)}d20`, dice: `${Math.max(1, d)}d20` }, // its own dice only: no extra ATK Combat Stage dice
       { label: 'Throwing distance', value: m(10 * d) },
       { label: 'Stunned on Accuracy', value: `${RAGDOLL_STUN}+` },
     ],

@@ -1,10 +1,11 @@
-import { CircleGauge, Dices, FlaskConical, Settings, Sparkles, Undo2 } from 'lucide-react'
+import { CircleGauge, Dices, Eye, FlaskConical, Settings, Sparkles, Undo2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { DiceTool, SaveCheck } from '@shared/DiceTool'
-import { cn, Sheet, ThresholdStrip } from '@shared/ui'
+import { cn, DefenseStrip, Sheet, ThresholdStrip } from '@shared/ui'
 import { Bunny } from './Bunny'
+import { STAT_ICON } from './DialWheel'
 import * as E from './engine'
-import { FEATURES } from './features'
+import { FEATURES, turns } from './features'
 import type { ControlState, Save } from './schema'
 import { DialScreen } from './screens/DialScreen'
 import { FeaturesScreen } from './screens/FeaturesScreen'
@@ -22,7 +23,7 @@ const TABS = [
 /** Dice of the unlocked Features (from their own formulas), plus everyday rolls, for the dice tool. */
 function presets(save: Save) {
   const { state: s, rules: r } = save
-  const features = FEATURES.filter((f) => E.isAvailable(f, s, r)).flatMap((f) => (f.calc?.(s.dial[f.stat], r, s) ?? []).flatMap((o) => (o.dice ? [{ label: f.name, expr: o.dice }] : [])))
+  const features = FEATURES.filter((f) => E.isAvailable(f, s, r)).flatMap((f) => (f.calc?.(turns(s.dial[f.stat]), r, s) ?? []).flatMap((o) => (o.dice ? [{ label: f.name, expr: o.dice }] : [])))
   return [
     ...features,
     { label: 'Check', expr: '1d20' },
@@ -39,6 +40,7 @@ export default function App() {
   const saveError = useStore((s) => s.saveError)
   const [dice, setDice] = useState(false)
   const control = E.control(save.state, save.rules, save.profile.base)
+  const def = E.defenses(save.state, save.rules, save.profile)
   const { Screen } = TABS.find((t) => t.id === tab)!
   const last = save.history.at(-1)
   useEffect(() => {
@@ -69,6 +71,14 @@ export default function App() {
           </button>
         </div>
         <ThresholdStrip hp={save.state.hp.current} max={E.maxHp(save.state, save.rules)} lost={save.state.thresholds} />
+        <DefenseStrip
+          items={[
+            { icon: STAT_ICON.def, label: 'DEF', name: 'DEF Evasion', value: def.def },
+            { icon: STAT_ICON.spdef, label: 'S.DEF', name: 'S.DEF Evasion', value: def.spdef },
+            { icon: STAT_ICON.spd, label: 'SPD', name: 'SPD Evasion', value: def.spd },
+            { icon: Eye, label: 'PER', name: 'Passive Perception', value: def.perception },
+          ]}
+        />
         <div className="from-acc via-acc/30 h-0.5 bg-linear-to-r to-transparent" />
       </header>
 

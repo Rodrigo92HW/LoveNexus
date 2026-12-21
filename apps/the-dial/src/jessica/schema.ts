@@ -32,8 +32,6 @@ export const RulesZ = z.object({
   maxDial: int, // at the limit the Dial cannot turn toward that statistic or its neighbours
   minDial: int.nullable(), // null = no negative limit
   tiers: z.array(int).length(5), // Dial value required for Tier I..V
-  // monster share (%) at which each state starts; any share above 0 is "intervening". catch: saves from the old min(S.ATK, S.DEF) rule
-  control: z.object({ shared: nat, monster: nat, jessicaBonus: nat.default(10) }).catch({ shared: 50, monster: 100, jessicaBonus: 10 }), // jessicaBonus: points off the monster %
   hpPerPoint: nat, // Max HP per positive HP Dial point
   hpLossPerPoint: nat.default(25), // Max HP lost per negative point; Max HP never drops below 25% of base
   hpOverflow: z.enum(['clamp', 'keep']), // when Max HP drops below Current HP
@@ -71,7 +69,6 @@ export const DeviceZ = z.object({
 export const StateZ = z.object({
   dial: perStat(int),
   hp: z.object({ current: nat, baseMax: int.min(1) }),
-  controlOverride: z.enum(CONTROL).nullable(),
   lastStanding: z.boolean(), // true = ready
   thresholds: z.array(z.boolean()).length(4).default(noThresholdsLost), // true = lost; independent of Current HP
   charmSpent: nat, // Bunny Charm rerolls spent today
@@ -81,12 +78,12 @@ export const StateZ = z.object({
   devices: z.array(DeviceZ),
 })
 
-export const ProfileZ = z.object({ name: z.string(), level: nat, base: perStat(nat), portrait: z.string().optional() })
+export const ProfileZ = z.object({ name: z.string(), level: nat, base: perStat(nat), perception: int.default(0), portrait: z.string().optional() })
 
 export const FORMAT = 'oppenheimer-labs/jessica'
 export const SaveZ = z.object({
   format: z.literal(FORMAT),
-  version: z.literal(1),
+  version: z.union([z.literal(1), z.literal(2)]), // 1: before the +10 limit and Tiers every two Combat Stages
   profile: ProfileZ,
   rules: RulesZ,
   seq: nat,
@@ -108,10 +105,9 @@ export type Save = z.infer<typeof SaveZ>
 export const defaultRules = (): Rules => ({
   order: ['hp', 'atk', 'spdef', 'spatk', 'spd', 'def'],
   increments: { selected: 2, adjacent: 1, nearOpposite: -1, opposite: -2 },
-  maxDial: 12,
+  maxDial: 10,
   minDial: null,
-  tiers: [1, 2, 3, 4, 5],
-  control: { shared: 50, monster: 100, jessicaBonus: 10 },
+  tiers: [2, 4, 6, 8, 10], // one turn (+2) per Tier
   hpPerPoint: 50,
   hpLossPerPoint: 25,
   hpOverflow: 'clamp',
@@ -125,7 +121,6 @@ export const zeroDial = (): Dial => ({ hp: 0, atk: 0, def: 0, spatk: 0, spdef: 0
 export const newState = (baseMax = 100): State => ({
   dial: zeroDial(),
   hp: { current: baseMax, baseMax },
-  controlOverride: null,
   lastStanding: true,
   thresholds: noThresholdsLost(),
   charmSpent: 0,
@@ -137,8 +132,8 @@ export const newState = (baseMax = 100): State => ({
 
 export const newSave = (profile?: Profile, rules?: Rules): Save => ({
   format: FORMAT,
-  version: 1,
-  profile: profile ?? { name: 'Jessica Oppenheimer', level: 1, base: zeroDial() },
+  version: 2,
+  profile: profile ?? { name: 'Jessica Oppenheimer', level: 1, base: zeroDial(), perception: 0 },
   rules: rules ?? defaultRules(),
   seq: 0,
   state: newState(),

@@ -17,7 +17,7 @@ const alloc = (stat: Partial<Record<Stat, number>>, power: Partial<Record<Power,
 function at(level: number, a?: Allocation): Save {
   const s = newSave()
   s.profile.level = level
-  return a ? run(s, E.redistribute(a, 'allocate')) : s
+  return a ? run(s, E.setAllocation(a)) : s
 }
 const envOf = (s: Save) => E.env(s.state, s.profile, s.rules)
 const calc = (s: Save, id: string) => E.rows(feature(id), s.state, s.profile, s.rules)
@@ -27,8 +27,7 @@ it('A — level progression', () => {
   const s = at(7)
   const res = S.reserves(s.profile, s.rules)
   expect(res).toEqual({ stat: 5, power: 12, mobility: 6 })
-  expect(S.limit('outside', res, s.rules)).toBe(12)
-  expect(S.limit('combat', res, s.rules)).toBe(6)
+  expect(E.mobilityLeft(s.state, s.profile, s.rules)).toBe(6)
 })
 
 it('progression is never extrapolated past the table; manual adjustments apply', () => {
@@ -52,46 +51,32 @@ it('C — independent reserves: a Stat Stone cannot go to a Feature', () => {
   expect(() => S.adjust(emptyAllocation(), 'power', 'atk', 1)).toThrow(/Power Stones/)
   // a Power Stone "paid" with a spare Stat Stone still overspends the Power pool
   const s = at(1, alloc({}, { punch: 5 })) // level 1: 2 Stat, 5 Power
-  expect(() => run(s, E.redistribute(alloc({}, { punch: 5, spiderSense: 1 }), 'allocate'))).toThrow(/Power Stones: 1 more assigned/)
+  expect(() => run(s, E.setAllocation(alloc({}, { punch: 5, spiderSense: 1 })))).toThrow(/Power Stones: 1 more assigned/)
+  expect(() => run(s, E.moveStone('power', 'spiderSense', 1))).toThrow(/No unassigned Power Stones left/)
 })
 
-it('D — moving 3 Power Stones costs 3, not 6', () => {
-  const s = at(7, alloc({}, { punch: 4 }))
-  const to = alloc({}, { punch: 1, web: 3 })
-  expect(S.totalCost(S.cost(s.state.alloc, to, s.rules))).toBe(3)
-  expect(run(s, E.redistribute(to, 'combat')).history.at(-1)!.lines).toContain('Moved 3 of 6 Stones')
+it('Stones move freely, one tap at a time, within the Stones owned', () => {
+  let s = at(1) // 2 Stat, 5 Power
+  s = run(s, E.moveStone('stat', 'atk', 1), E.moveStone('stat', 'atk', 1))
+  expect(s.state.alloc.stat.atk).toBe(2)
+  expect(s.history.at(-1)!.lines).toContain('ATK Stat Stones 1 → 2')
+  expect(() => run(s, E.moveStone('stat', 'def', 1))).toThrow(/No unassigned Stat Stones left/)
+  s = run(s, E.moveStone('stat', 'atk', -1), E.moveStone('stat', 'def', 1), E.moveStone('power', 'web', 1))
+  expect(s.state.alloc.stat).toMatchObject({ atk: 1, def: 1 })
+  expect(s.history.at(-1)!.lines).toContain('Web Tier 0 → I')
+  expect(() => run(s, E.moveStone('stat', 'spd', -1))).toThrow(/No Stone there/)
+  expect(undo(s).state.alloc.power.web).toBe(0)
 })
 
-it('E — both pools share Mobility', () => {
-  const s = at(7, alloc({ atk: 2 }, { punch: 5 })) // Mobility 6
-  const ok = alloc({ def: 2 }, { punch: 1, web: 4 }) // 2 + 4
-  expect(S.check(s.state.alloc, ok, 'combat', S.reserves(s.profile, s.rules), s.rules, false).problems).toEqual([])
-  expect(run(s, E.redistribute(ok, 'combat')).state.alloc).toEqual(ok)
-  const tooMuch = alloc({ def: 2 }, { web: 5 }) // 2 + 5
-  expect(() => run(s, E.redistribute(tooMuch, 'combat'))).toThrow(/limit in combat is Mobility \(6\)/)
-})
-
-it('placing unassigned Stones counts by default, or is free when configured; setup never counts', () => {
-  const s = at(7)
-  expect(S.totalCost(S.cost(s.state.alloc, alloc({ atk: 2 }), s.rules))).toBe(2)
-  s.rules.freshStones = 'free'
-  expect(S.totalCost(S.cost(s.state.alloc, alloc({ atk: 2 }), s.rules))).toBe(0)
-  expect(S.totalCost(S.cost(alloc({ atk: 2 }), alloc({ def: 1 }), s.rules))).toBe(2) // two leave ATK
-  expect(run(at(7), E.redistribute(alloc({ hp: 5 }, { web: 12 }), 'allocate')).state.alloc.power.web).toBe(12)
-})
-
-it('out of combat: Mobility × 2, once until the next Scene or Rest', () => {
-  let s = at(7, alloc({ atk: 5 }))
-  expect(() => run(s, E.redistribute(alloc({ def: 5 }, { web: 8 }), 'outside'))).toThrow(/out of combat is Mobility × 2 \(12\)/) // 5 + 8 = 13
-  s = run(s, E.redistribute(alloc({ def: 5 }, { web: 7 }), 'outside'))
-  expect(s.state.outOfCombatUsed).toBe(true)
-  expect(() => run(s, E.redistribute(alloc({ atk: 5 }, { web: 7 }), 'outside'))).toThrow(/used until the next Scene or Rest/)
-  s = run(s, E.recharge('scene'))
-  expect(s.state.outOfCombatUsed).toBe(false)
-  s.rules.recovery = 'rest'
-  s = run(s, E.redistribute(alloc({ atk: 5 }, { web: 7 }), 'outside'))
-  expect(() => run(s, E.recharge('scene'))).toThrow(/Only a Rest/)
-  expect(run(s, E.recharge('rest')).state.outOfCombatUsed).toBe(false)
+it('Mobility is shown and spent by hand, then refilled', () => {
+  let s = at(7) // Mobility 6
+  s = run(s, E.spendMobility(), E.spendMobility())
+  expect(E.mobilityLeft(s.state, s.profile, s.rules)).toBe(4)
+  s = run(s, ...Array.from({ length: 4 }, () => E.spendMobility()))
+  expect(() => run(s, E.spendMobility())).toThrow(/No Mobility left/)
+  s = run(s, E.refillMobility())
+  expect(E.mobilityLeft(s.state, s.profile, s.rules)).toBe(6)
+  expect(() => run(s, E.refillMobility())).toThrow(/already full/)
 })
 
 it('a lower level never removes Stones; the overspent pool must be resolved first', () => {
@@ -99,8 +84,10 @@ it('a lower level never removes Stones; the overspent pool must be resolved firs
   s.profile.level = 1 // 2 Stat, 5 Power
   expect(s.state.alloc.stat.atk).toBe(5)
   expect(S.unassigned(s.state.alloc, S.reserves(s.profile, s.rules))).toEqual({ stat: -3, power: -7 })
-  expect(() => run(s, E.redistribute(alloc({ def: 5 }, { web: 12 }), 'combat'))).toThrow(/more assigned than you have/)
-  expect(run(s, E.redistribute(alloc({ atk: 2 }, { web: 5 }), 'allocate')).state.alloc.stat.atk).toBe(2)
+  expect(() => run(s, E.setAllocation(alloc({ def: 5 }, { web: 12 })))).toThrow(/more assigned than you have/)
+  expect(() => run(s, E.moveStone('stat', 'def', 1))).toThrow(/No unassigned/)
+  expect(run(s, E.moveStone('stat', 'atk', -1)).state.alloc.stat.atk).toBe(4)
+  expect(run(s, E.setAllocation(alloc({ atk: 2 }, { web: 5 }))).state.alloc.stat.atk).toBe(2)
 })
 
 it('F — Web properties', () => {
@@ -130,7 +117,7 @@ it('H — Features scale independently', () => {
 it('ATK Combat Stages add damage dice (twice with Spider Strength VII); a negative total never drops below 1 die', () => {
   let s = at(9, alloc({ atk: 2 }))
   expect(punchDice(envOf(s))).toBe('3d6') // 1 + 2
-  s = run(s, E.redistribute(alloc({ atk: 2 }, { strength: 7 }), 'allocate'))
+  s = run(s, E.setAllocation(alloc({ atk: 2 }, { strength: 7 })))
   expect(punchDice(envOf(s))).toBe('5d6') // 1 + 2 × 2
   s = run(s, E.setCs('atk', -9))
   expect(punchDice(envOf(s))).toBe('1d6')
@@ -169,7 +156,7 @@ it('J — losing the suit', () => {
 it('K — a recorded web keeps its creation resistance', () => {
   let s = at(9, alloc({}, { web: 5 }))
   s = run(s, E.recordWeb({ maneuver: 'bind', formulations: [], gmApproved: false }))
-  s = run(s, E.redistribute(alloc({}, { web: 2 }), 'allocate'))
+  s = run(s, E.setAllocation(alloc({}, { web: 2 })))
   expect(s.state.webs[0]!.props.dc).toBe(18)
   expect(s.state.webs[0]!.webTier).toBe(5)
   expect(E.webAt(s.state).dc).toBe(15)
@@ -177,34 +164,24 @@ it('K — a recorded web keeps its creation resistance', () => {
   expect(() => run(s, E.recordWeb({ maneuver: 'connect', formulations: [], gmApproved: false }))).toThrow(/needs Web Tier IV/)
 })
 
-it('L — a preview never touches the committed character; cancel discards it', () => {
-  const s = at(7, alloc({ hp: 1 }, { punch: 4 }))
-  const pending = alloc({ atk: 1 }, { punch: 1, web: 3 })
-  const p = E.preview(s.state, s.profile, s.rules, pending)
-  expect(s.state.alloc.power.punch).toBe(4)
-  expect(E.maxHp(s.state, s.rules)).toBe(150)
-  expect(p.maxHp).toEqual({ from: 150, to: 100 })
-  expect(p.stats).toEqual([{ stat: 'hp', from: 0, to: 0 }, { stat: 'atk', from: 0, to: 1 }])
-  expect(p.numbers).toContainEqual(expect.objectContaining({ label: 'Daño', from: '5d10', to: '3d6' })) // Tier IV (d10) → I (d6), +1 ATK die
-  expect(p.numbers).toContainEqual(expect.objectContaining({ label: 'Web DC', from: '13', to: '16' }))
-  expect(p.gained.map((g) => g.upgrade.name)).toContain('Tirar')
-  expect(p.lost.map((g) => g.upgrade.name)).toContain('Golpe pesado')
+it('a preset puts its Stones in place at once; the store commits each tap', () => {
+  let s = at(7, alloc({ hp: 1 }, { punch: 4 }))
+  s = run(s, E.savePreset('Web', alloc({ atk: 1 }, { punch: 1, web: 3 })))
+  s = run(s, E.setAllocation(s.state.presets[0]!.alloc, 'Preset applied: Web'))
+  expect(s.state.alloc.power).toMatchObject({ punch: 1, web: 3 })
+  expect(E.maxHp(s.state, s.rules)).toBe(100)
+  expect(() => run(s, E.setAllocation(s.state.alloc))).toThrow(/already in place/)
 
-  useStore.setState({ save: s, pending: null, mode: 'combat' })
-  useStore.getState().bump('power', 'punch', -1)
-  useStore.getState().bump('power', 'web', 1)
-  expect(useStore.getState().pending!.power).toMatchObject({ punch: 3, web: 1 })
-  expect(useStore.getState().save.state.alloc.power.punch).toBe(4)
-  useStore.getState().cancel()
-  expect(useStore.getState().pending).toBeNull()
-  expect(useStore.getState().save).toBe(s)
+  useStore.setState({ save: s })
+  expect(useStore.getState().act(E.moveStone('power', 'web', -1))).toBe(true)
+  expect(useStore.getState().save.state.alloc.power.web).toBe(2)
 })
 
 it('M — undo restores allocations, Tiers, Health and derived values', () => {
   let s = at(9, alloc({ hp: 2, atk: 1 }, { punch: 4, strength: 2, physiology: 2 })) // Mobility 8
   s = run(s, E.restoreHp(), E.takeDamage(40, { reduce: false, reaction: false })) // 200 → 160
   const before = s
-  s = run(s, E.redistribute(alloc({ atk: 3 }, { punch: 1, web: 3, strength: 2, physiology: 2 }), 'combat'))
+  s = run(s, E.setAllocation(alloc({ atk: 3 }, { punch: 1, web: 3, strength: 2, physiology: 2 })))
   expect(E.maxHp(s.state, s.rules)).toBe(100)
   expect(s.state.hp.current).toBe(100) // clamped to the new maximum
   const back = undo(s)
@@ -234,6 +211,17 @@ describe('Damage through the shared Health engine', () => {
   })
 })
 
+it('Defenses: Evasión acrobática for all three Evasions plus Spider-Sense; Passive Perception', () => {
+  const s = at(7, alloc({ spd: 1, spdef: 1 }, { acrobatics: 2, spiderSense: 3 }))
+  s.profile.base.spd = 4
+  s.profile.base.spdef = 2
+  expect(E.defenses(s.state, s.profile, s.rules).ev).toBeNull()
+  s.profile.acrobatics = 3
+  s.profile.perception = 4
+  // EV: 6 + Acrobatics 3 + 2 (Tier II) + SPD 5 + Spider-Sense 3; Perception 4 + S.DEF 3 + 6
+  expect(E.defenses(s.state, s.profile, s.rules)).toEqual({ ev: 19, perception: 13 })
+})
+
 it('saves: Jessica saves are refused; older saves gain new fields', () => {
   expect(() => E.parseSave(JSON.stringify({ format: 'oppenheimer-labs/jessica' }))).toThrow(/not a Spider-Man save/)
   const old = JSON.parse(JSON.stringify(at(7, alloc({}, { web: 2 })))) as { state: { alloc: { power: Record<string, number> }; thresholds?: unknown } }
@@ -242,6 +230,15 @@ it('saves: Jessica saves are refused; older saves gain new fields', () => {
   const back = E.parseSave(JSON.stringify(old))
   expect(back.state.alloc.power.tracker).toBe(0)
   expect(back.state.thresholds).toEqual([false, false, false, false])
+  const before = JSON.parse(JSON.stringify(at(7))) as { state: Record<string, unknown>; rules: Record<string, unknown>; profile: Record<string, unknown> }
+  delete before.state.mobilityUsed
+  delete before.profile.perception
+  Object.assign(before.state, { outOfCombatUsed: true })
+  Object.assign(before.rules, { outOfCombatFactor: 2, recovery: 'scene', freshStones: 'count' })
+  const loaded = E.parseSave(JSON.stringify(before))
+  expect(loaded.state.mobilityUsed).toBe(0)
+  expect(loaded.profile.perception).toBe(0)
+  expect(loaded.rules).toEqual(at(7).rules)
 })
 
 it('web configurations: combining formulations needs GM approval', () => {

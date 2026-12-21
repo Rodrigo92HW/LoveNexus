@@ -62,6 +62,9 @@ export function SettingsScreen() {
             </Field>
           ))}
         </div>
+        <Field label="Perception" className="w-32">
+          <IntInput value={p.perception} onChange={(perception) => patch({ profile: { ...p, perception } })} min={-99} className="text-center" />
+        </Field>
         <HpEdit key={`${save.state.hp.baseMax}/${save.state.hp.current}`} save={save} />
       </Panel>
 
@@ -113,17 +116,6 @@ export function SettingsScreen() {
           </Row>
         ))}
         <p className="text-xs text-zinc-500">Features unlock cumulatively; their values keep scaling with the Dial past Tier V.</p>
-      </Section>
-
-      <Section title="Monster control">
-        <p className="text-sm text-zinc-400">
-          Compares the statistic values (base + Combat Stages) of the lower half of the Dial with the upper half. The monster's share is how far the lower total falls below the upper one. Any shortfall: the monster intervenes.
-        </p>
-        <Row label="Shared control from (%)">{step(r.control.shared, (v) => setR({ control: { ...r.control, shared: v } }), 1, 100)}</Row>
-        <Row label="Monster in control from (%)">{step(r.control.monster, (v) => setR({ control: { ...r.control, monster: v } }), 1, 100)}</Row>
-        <Row label="Jessica's control bonus (%)" hint="Taken off the monster's share. Above 0, full Monster control needs a lower Monster threshold or the Set control buttons.">
-          {step(r.control.jessicaBonus, (v) => setR({ control: { ...r.control, jessicaBonus: v } }), 0, 100)}
-        </Row>
       </Section>
 
       <Section title="HP">
@@ -203,7 +195,6 @@ function Resets({ save }: { save: Save }) {
     { label: 'Restore all Thresholds', cmd: E.restoreThresholds(), off: !s.thresholds.some(Boolean) },
     { label: 'Reset jump chain', cmd: E.resetJumps(), off: s.jumps === 0 },
     { label: 'Recharge Last Standing', cmd: E.rechargeLastStanding('Manual reset'), off: s.lastStanding },
-    { label: 'Clear control override', cmd: E.setControl(null), off: s.controlOverride === null },
     { label: 'Remove all devices', cmd: E.resetDevices(), off: s.devices.length === 0 },
   ]
   return (

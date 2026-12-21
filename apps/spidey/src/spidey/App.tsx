@@ -1,6 +1,6 @@
 import { DiceTool, SaveCheck } from '@shared/DiceTool'
-import { cn, Sheet, ThresholdStrip } from '@shared/ui'
-import { Bug, Cpu, Dices, Gem, LayoutDashboard, Network, Settings, Undo2, WifiOff } from 'lucide-react'
+import { cn, DefenseStrip, Sheet, ThresholdStrip } from '@shared/ui'
+import { Bug, Cpu, Dices, Eye, Footprints, Gem, LayoutDashboard, Network, Settings, Shield, ShieldCheck, Undo2, WifiOff } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Emblem, WebPattern } from './Emblem'
 import * as E from './engine'
@@ -12,7 +12,6 @@ import { SettingsScreen } from './screens/SettingsScreen'
 import { StonesScreen } from './screens/StonesScreen'
 import { SuitScreen } from './screens/SuitScreen'
 import { WebLabScreen } from './screens/WebLabScreen'
-import { sameAllocation } from './stones'
 import { type Tab, useStore } from './store'
 
 const TABS = [
@@ -39,14 +38,13 @@ export default function App() {
   const go = useStore((s) => s.go)
   const undo = useStore((s) => s.undo)
   const save = useStore((s) => s.save)
-  const pending = useStore((s) => s.pending)
   const warning = useStore((s) => s.warning)
   const saveError = useStore((s) => s.saveError)
   const [dice, setDice] = useState(false)
   const Screen = tab === 'settings' ? SettingsScreen : TABS.find((t) => t.id === tab)!.Screen
   const last = save.history.at(-1)
-  const previewing = pending !== null && !sameAllocation(pending, save.state.alloc)
   const suit = E.suitOn(save.state)
+  const def = E.defenses(save.state, save.profile, save.rules) // Evasión acrobática: one EV for all three
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [tab])
@@ -87,6 +85,14 @@ export default function App() {
           </IconBtn>
         </div>
         <ThresholdStrip hp={save.state.hp.current} max={E.maxHp(save.state, save.rules)} lost={save.state.thresholds} />
+        <DefenseStrip
+          items={[
+            { icon: Shield, label: 'DEF', name: 'DEF Evasion', value: def.ev },
+            { icon: ShieldCheck, label: 'S.DEF', name: 'S.DEF Evasion', value: def.ev },
+            { icon: Footprints, label: 'SPD', name: 'SPD Evasion', value: def.ev },
+            { icon: Eye, label: 'PER', name: 'Passive Perception', value: def.perception },
+          ]}
+        />
         <div className="from-acc via-acc2/40 h-0.5 bg-linear-to-r to-transparent" />
       </header>
 
@@ -121,10 +127,7 @@ export default function App() {
           {TABS.map(({ id, label, icon: Icon }) => (
             <button type="button" key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)} className={cn('relative flex h-16 flex-col items-center justify-center gap-1 text-[13px] font-bold tracking-wider uppercase', tab === id ? 'text-acc' : 'text-zinc-500')}>
               {tab === id && <span className="bg-acc absolute inset-x-4 top-0 h-0.5" />}
-              <span className="relative">
-                <Icon size={22} />
-                {id === 'stones' && previewing && <span className="bg-warn absolute -top-1 -right-1.5 size-2.5 rounded-full" aria-label="Redistribution pending" />}
-              </span>
+              <Icon size={22} />
               {label}
             </button>
           ))}

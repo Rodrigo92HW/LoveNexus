@@ -84,11 +84,14 @@ export function SettingsScreen() {
             </Field>
           ))}
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-3 gap-2">
           <OptionalInt label="Acrobatics" value={p.acrobatics} onChange={(acrobatics) => setP({ acrobatics })} />
           <OptionalInt label="Movement (m)" value={p.movement} onChange={(movement) => setP({ movement: movement === null ? null : Math.max(0, movement) })} />
+          <Field label="Perception">
+            <IntInput value={p.perception} onChange={(perception) => setP({ perception })} min={-99} />
+          </Field>
         </div>
-        <p className="text-xs text-zinc-500">Acrobatics as on the sheet, double proficiency included (Acrobacias Arácnidas adds its own bonus). Movement is for Trepa Paredes.</p>
+        <p className="text-xs text-zinc-500">Acrobatics as on the sheet, double proficiency included (Acrobacias Arácnidas adds its own bonus). Movement is for Trepa Paredes. Perception is for Passive Perception.</p>
       </Panel>
 
       <Section title="Stones and Mobility" open>
@@ -100,13 +103,6 @@ export function SettingsScreen() {
         </Row>
         <Row label="Extra Power Stones">{step(p.bonus.power, (power) => setP({ bonus: { ...p.bonus, power } }))}</Row>
         <Row label="Extra Mobility">{step(p.bonus.mobility, (mobility) => setP({ bonus: { ...p.bonus, mobility } }))}</Row>
-      </Section>
-
-      <Section title="Redistribution rules">
-        <Row label="Out-of-combat limit: Mobility ×">{step(r.outOfCombatFactor, (outOfCombatFactor) => setR({ outOfCombatFactor }), 0, 10)}</Row>
-        <Seg label="Out-of-combat redistribution recharges on" value={r.recovery} onChange={(recovery) => setR({ recovery })} options={[{ value: 'scene', label: 'Scene or Rest' }, { value: 'rest', label: 'Rest only' }]} />
-        <Seg label="Placing unassigned Stones in a redistribution" value={r.freshStones} onChange={(freshStones) => setR({ freshStones })} options={[{ value: 'count', label: 'Counts' }, { value: 'free', label: 'Free' }]} />
-        <p className="text-xs text-zinc-500">New Stones and setup normally go through Allocate mode, which never counts. “Free” also lets a redistribution place unassigned Stones without spending Mobility.</p>
       </Section>
 
       <Section title="HP and Features">
@@ -150,7 +146,6 @@ function Resets({ save }: { save: Save }) {
     { label: 'Restore HP to max', cmd: E.restoreHp(), off: s.hp.current >= E.maxHp(s, save.rules) },
     { label: 'Restore all Thresholds', cmd: E.restoreThresholds(), off: !s.thresholds.some(Boolean) },
     { label: 'Clear Combat Stages', cmd: E.clearCs(), off: Object.values(s.cs).every((v) => v === 0) },
-    { label: 'Rest: recharge redistribution', cmd: E.recharge('rest'), off: !s.outOfCombatUsed },
     { label: 'Remove all recorded webs', cmd: E.clearWebs(), off: s.webs.length === 0 },
   ]
   return (

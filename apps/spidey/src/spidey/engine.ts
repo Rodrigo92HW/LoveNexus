@@ -3,8 +3,8 @@
 import * as H from '@shared/health'
 import { commit, fail, need, uid } from '@shared/journal'
 import { THRESHOLD_NAMES } from '@shared/thresholds'
-import { damageReduction, type Env, FEATURES, type FeatureDef, feature, formulation, maneuver, PROP_LABEL, propText, roman, type Row, type Upgrade, webProps } from './features'
-import { type Allocation, AllocationZ, type CsStat, LABEL, type Power, type Profile, type Rules, SAVE_FORMAT, type Save, SaveZ, STATS, type Stat, type State, StateZ } from './schema'
+import { damageReduction, type Env, evasionBase, FEATURES, type FeatureDef, feature, formulation, maneuver, PROP_LABEL, propText, roman, type Row, type Upgrade, webProps } from './features'
+import { type Allocation, AllocationZ, type CsStat, LABEL, type Power, POWER, type Profile, type Rules, SAVE_FORMAT, type Save, SaveZ, STATS, type Stat, type State, StateZ } from './schema'
 import * as S from './stones'
 
 export interface Ctx {
@@ -46,27 +46,12 @@ export const maneuverReady = (id: string, s: State) => (maneuver(id)?.tier ?? In
 export const formulationReady = (id: string, s: State) => suitOn(s) && (formulation(id)?.tier ?? Infinity) <= s.alloc.power.versatile
 export const webAt = (s: State) => webProps(s.alloc.power.web)
 
-/** What a pending allocation would change, computed without touching the committed state. */
-export function preview(s: State, p: Profile, r: Rules, to: Allocation) {
-  const next: State = { ...s, alloc: to }
-  const gained: { feature: FeatureDef; upgrade: Upgrade }[] = []
-  const lost: { feature: FeatureDef; upgrade: Upgrade }[] = []
-  const numbers: { feature: FeatureDef; label: string; from: string; to: string }[] = []
-  for (const f of FEATURES) {
-    const t0 = tierOf(f, s)
-    const t1 = tierOf(f, next)
-    for (const u of f.upgrades) {
-      if (u.tier > t0 && u.tier <= t1) gained.push({ feature: f, upgrade: u })
-      if (u.tier <= t0 && u.tier > t1) lost.push({ feature: f, upgrade: u })
-    }
-    const before = rows(f, s, p, r)
-    for (const row of rows(f, next, p, r)) {
-      const old = before.find((x) => x.label === row.label)
-      if (old && old.value !== row.value) numbers.push({ feature: f, label: row.label, from: old.value, to: row.value })
-    }
-  }
-  const stats = STATS.flatMap((t) => (to.stat[t] !== s.alloc.stat[t] ? [{ stat: t, from: statValue(s, p, t), to: statValue(next, p, t) }] : []))
-  return { maxHp: { from: maxHp(s, r), to: maxHp(next, r) }, stats, gained, lost, numbers }
+/** Evasión acrobática replaces all three Evasions (DEF, S.DEF, SPD): 6 + Acrobatics + its bonus + SPD, plus Spider-Sense +1 per Tier.
+ *  Passive Perception = Perception + S.DEF + 6. Evasion is null until Acrobatics is set. */
+export function defenses(s: State, p: Profile, r: Rules) {
+  const e = env(s, p, r)
+  const base = evasionBase(e) // 6 + Acrobatics + its +2/+8 + SPD
+  return { ev: base === null ? null : base + s.alloc.power.spiderSense, perception: p.perception + e.stat('spdef') + 6 }
 }
 
 /** Físico Privilegiado (Enhanced Physiology) applied once to one incoming hit. The Reaction (Tier VI) then lowers what remains to 1. */
@@ -116,37 +101,57 @@ export function parseSave(text: string): Save {
 }
 
 // ---------- Stones ----------
-const MODE_TITLE: Record<S.Mode, string> = { combat: 'Redistribution (Complex Action)', outside: 'Redistribution (Free Action, out of combat)', allocate: 'Stone allocation (setup, new Stones)' }
+const destName = (pool: S.Pool, key: string) => (pool === 'stat' ? (LABEL[key as Stat] ?? key) : (FEATURES.find((f) => f.id === key)?.name ?? key))
 
-/** Commits a pending allocation after validating it against the mode's rules. */
-export const redistribute = (to: Allocation, mode: S.Mode): Cmd => ({
+/** One Stone on or off one destination, applied at once. A Stone can only be placed while its pool has one unassigned. */
+export const moveStone = (pool: S.Pool, key: string, delta: 1 | -1): Cmd => ({
   kind: 'stones',
-  title: MODE_TITLE[mode],
+  title: `${destName(pool, key)} ${delta > 0 ? '+1' : '−1'} ${pool === 'stat' ? 'Stat' : 'Power'} Stone`,
+  run(s, { r, p }) {
+    if (delta > 0) need(S.unassigned(s.alloc, S.reserves(p, r))[pool] > 0, `No unassigned ${S.POOL_NAME[pool]} left`)
+    s.alloc = S.adjust(s.alloc, pool, key, delta)
+    const v = (s.alloc[pool] as Record<string, number>)[key]!
+    return [pool === 'stat' ? `${destName(pool, key)} Stat Stones ${v - delta} → ${v}` : `${destName(pool, key)} Tier ${roman(v - delta)} → ${roman(v)}`]
+  },
+})
+
+/** Puts a whole distribution (a preset) in place at once, as long as each pool fits the Stones owned. */
+export const setAllocation = (to: Allocation, title = 'Stones set'): Cmd => ({
+  kind: 'stones',
+  title,
   run(s, { r, p }) {
     const target = AllocationZ.parse(to)
-    const res = S.reserves(p, r)
-    const c = S.check(s.alloc, target, mode, res, r, s.outOfCombatUsed)
-    need(c.problems.length === 0, c.problems[0] ?? '')
-    const d = S.changes(s.alloc, target)
+    const free = S.unassigned(target, S.reserves(p, r))
+    for (const pool of ['stat', 'power'] as const) need(free[pool] >= 0, `${S.POOL_NAME[pool]}: ${-free[pool]} more assigned than you have`)
     const lines = [
-      ...d.stat.map((x) => `${LABEL[x.key]} Stat Stones ${x.from} → ${x.to}`),
-      ...d.power.map((x) => `${feature(x.key).name} Tier ${roman(x.from)} → ${roman(x.to)}`),
+      ...STATS.filter((t) => target.stat[t] !== s.alloc.stat[t]).map((t) => `${LABEL[t]} Stat Stones ${s.alloc.stat[t]} → ${target.stat[t]}`),
+      ...POWER.filter((f) => target.power[f] !== s.alloc.power[f]).map((f) => `${feature(f).name} Tier ${roman(s.alloc.power[f])} → ${roman(target.power[f])}`),
     ]
-    if (mode !== 'allocate') lines.push(`Moved ${S.totalCost(c.cost)} of ${c.limit} Stones`)
-    if (mode === 'outside') s.outOfCombatUsed = true
+    need(lines.length, 'Those Stones are already in place')
     s.alloc = target
     return lines
   },
 })
 
-export const recharge = (trigger: 'scene' | 'rest'): Cmd => ({
-  kind: 'scene',
-  title: trigger === 'scene' ? 'New Scene' : 'Rest',
-  run(s, { r }) {
-    need(trigger === 'rest' || r.recovery === 'scene', 'Only a Rest recharges the out-of-combat redistribution (Settings)')
-    need(s.outOfCombatUsed, 'The out-of-combat redistribution is already available')
-    s.outOfCombatUsed = false
-    return ['Out-of-combat redistribution available again']
+/** Mobility left this turn: the level's Mobility minus what was spent by hand. */
+export const mobilityLeft = (s: State, p: Profile, r: Rules) => Math.max(0, S.reserves(p, r).mobility - s.mobilityUsed)
+export const spendMobility = (): Cmd => ({
+  kind: 'mobility',
+  title: 'Mobility −1',
+  run(s, { r, p }) {
+    const left = mobilityLeft(s, p, r)
+    need(left > 0, 'No Mobility left')
+    s.mobilityUsed++
+    return [`Mobility ${left} → ${left - 1}`]
+  },
+})
+export const refillMobility = (): Cmd => ({
+  kind: 'mobility',
+  title: 'Mobility refilled',
+  run(s, { r, p }) {
+    need(s.mobilityUsed > 0, 'Mobility is already full')
+    s.mobilityUsed = 0
+    return [`Mobility back to ${S.reserves(p, r).mobility}`]
   },
 })
 

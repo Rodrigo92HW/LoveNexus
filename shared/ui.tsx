@@ -189,6 +189,24 @@ export function ThresholdStrip({ hp, max, lost }: { hp: number; max: number; los
   )
 }
 
+/** Defenses as small icon chips under the HP strip: just the numbers, no formulas. A null value shows a dash. */
+export function DefenseStrip({ items }: { items: { icon: LucideIcon; label: string; name: string; value: number | null }[] }) {
+  return (
+    <div className="flex gap-1.5 px-3 pb-2">
+      {items.map(({ icon: Icon, label, name, value }) => (
+        <span key={label} className="flex min-w-0 flex-1 items-center justify-center gap-1 rounded bg-zinc-900 px-1 py-0.5 font-mono text-[12px] ring-1 ring-zinc-800">
+          <Icon size={13} className="text-acc2 shrink-0" aria-hidden />
+          <span className="truncate text-zinc-400" aria-hidden>
+            {label}
+          </span>
+          <span className="sr-only">{name}</span>
+          <b className="text-zinc-50">{value ?? '—'}</b>
+        </span>
+      ))}
+    </div>
+  )
+}
+
 /** The four Thresholds with their HP values, each restorable once lost. */
 export function ThresholdList({ max, lost, onRestore, onRestoreAll }: { max: number; lost: readonly boolean[]; onRestore: (i: number) => void; onRestoreAll: () => void }) {
   return (

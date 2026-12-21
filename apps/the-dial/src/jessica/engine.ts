@@ -3,8 +3,8 @@
 import { commit, fail, need, signed } from '@shared/journal'
 import * as H from '@shared/health'
 import { THRESHOLD_NAMES } from '@shared/thresholds'
-import { BLOOD_PRICE_HP, FEATURES, feature, type FeatureDef } from './features'
-import { type ControlState, type Device, type DeviceStatus, type Dial, type Invention, LABEL, type Rules, type Save, SaveZ, type Speed, STATS, type Stat, type State, StateZ, zeroDial } from './schema'
+import { BLOOD_PRICE_HP, FEATURES, feature, type FeatureDef, turns } from './features'
+import { type ControlState, type Device, type DeviceStatus, type Dial, type Invention, LABEL, type Profile, type Rules, type Save, SaveZ, type Speed, STATS, type Stat, type State, StateZ, zeroDial } from './schema'
 
 // ---------- Dial geometry ----------
 export type Relation = 'selected' | 'adjacent' | 'nearOpposite' | 'opposite'
@@ -60,29 +60,36 @@ export const maxHp = (s: State, r: Rules) => s.hp.baseMax + dialHp(s, r)
 /** Each Combat Stage (one Dial point) adds 1 to the base statistic. */
 export const statValue = (s: State, base: Dial, t: Stat) => base[t] + s.dial[t]
 
-/** Lower half of the Dial against the upper half. `pct` is how far the lower total falls short of the upper one. */
+/** Lower half of the Dial against the upper half. `gap` is how many points the upper total leads by. */
 export function monsterShare(s: State, r: Rules, base: Dial) {
   const lowerStats = r.order.slice(2, 5) // clockwise from the top: positions 2–4 are the lower half
   const upperStats = r.order.filter((t) => !lowerStats.includes(t))
   const sum = (ts: Stat[]) => ts.reduce((a, t) => a + statValue(s, base, t), 0)
   const upper = sum(upperStats)
   const lower = sum(lowerStats)
-  const shortfall = lower >= upper ? 0 : upper > 0 ? Math.min(100, ((upper - lower) / upper) * 100) : 100
-  const pct = Math.max(0, shortfall - r.control.jessicaBonus) // Jessica's bonus takes points off the monster's share
-  return { upper, lower, shortfall, pct, upperStats, lowerStats }
+  return { upper, lower, gap: upper - lower, upperStats, lowerStats }
 }
 
-export function suggestedControl(pct: number, r: Rules): ControlState {
-  return pct >= r.control.monster ? 'monster' : pct >= r.control.shared ? 'shared' : pct > 0 ? 'intervening' : 'jessica'
-}
-/** Narrative state shown everywhere: the GM's override wins over the suggestion. */
-export const control = (s: State, r: Rules, base: Dial) => s.controlOverride ?? suggestedControl(monsterShare(s, r, base).pct, r)
+/** The monster's share at each level. */
+export const CONTROL_LEVEL: Record<ControlState, number> = { jessica: 0, intervening: 25, shared: 50, monster: 100 }
+/** Points the upper half must lead by for each level. Jessica's +10 for the lower half is built in (without it: 10, 20, 30). */
+export const CONTROL_GAP: Record<ControlState, number> = { jessica: 0, intervening: 20, shared: 30, monster: 40 }
+export const controlOf = (gap: number): ControlState => (gap >= CONTROL_GAP.monster ? 'monster' : gap >= CONTROL_GAP.shared ? 'shared' : gap >= CONTROL_GAP.intervening ? 'intervening' : 'jessica')
+export const control = (s: State, r: Rules, base: Dial) => controlOf(monsterShare(s, r, base).gap)
 
 export const CONTROL_TEXT: Record<ControlState, { name: string; short: string; line: string }> = {
   jessica: { name: 'Jessica in control', short: 'JESSICA', line: 'Jessica is in control.' },
-  intervening: { name: 'Monster intervening', short: 'INTERVENE', line: 'The monster begins to intervene.' },
-  shared: { name: 'Shared control', short: 'SHARED', line: 'Jessica and the monster share the body.' },
-  monster: { name: 'Monster in control', short: 'MONSTER', line: 'The monster takes control.' },
+  intervening: { name: 'Monster 25%', short: 'MONSTER', line: 'The monster begins to intervene.' },
+  shared: { name: 'Monster 50%', short: 'MONSTER', line: 'Jessica and the monster share the body.' },
+  monster: { name: 'Monster 100%', short: 'MONSTER', line: 'The monster takes control.' },
+}
+
+/** Evasions (8 + statistic + bonuses) and Passive Perception (Perception + S.DEF + bonuses + 6). Iron Hide and Sensitive Ears add their turns once unlocked. */
+export function defenses(s: State, r: Rules, p: Profile) {
+  const v = (t: Stat) => statValue(s, p.base, t)
+  const iron = isAvailable(feature('ironHide'), s, r) ? turns(s.dial.def) : 0
+  const ears = isAvailable(feature('sensitiveEars'), s, r) ? turns(s.dial.spdef) : 0
+  return { def: 8 + v('def') + iron, spdef: 8 + v('spdef') + iron, spd: 8 + v('spd'), perception: p.perception + v('spdef') + ears + 6 }
 }
 
 /** Highest Tier unlocked by a Dial value (0 = none). */
@@ -93,7 +100,7 @@ export function tierOf(v: number, r: Rules) {
 }
 
 export const isAvailable = (f: FeatureDef, s: State, r: Rules) => s.dial[f.stat] >= r.tiers[f.tier - 1]!
-export const charmLeft = (s: State) => Math.max(0, s.dial.spdef - s.charmSpent)
+export const charmLeft = (s: State) => Math.max(0, turns(s.dial.spdef) - s.charmSpent)
 
 export type FeatureStatus = 'available' | 'locked' | 'expended'
 export function featureStatus(f: FeatureDef, s: State, r: Rules): FeatureStatus {
@@ -124,7 +131,7 @@ export const SPEED_NAME: Record<Speed, string> = { standard: 'Standard', rapid: 
 export const buildTime = (speed: Speed, time: string) => (speed === 'rapid' ? '1d4 Complex Actions' : speed === 'instant' ? '1 Complex Action' : time.trim() || 'Normal construction time')
 
 // ---------- Operations ----------
-export type Kind = 'dial' | 'hp' | 'control' | 'feature' | 'workshop' | 'reset'
+export type Kind = 'dial' | 'hp' | 'feature' | 'workshop' | 'reset'
 export interface Cmd {
   kind: Kind
   title: string
@@ -167,7 +174,14 @@ export function parseSave(text: string): Save {
     const i = r.error.issues[0]
     return fail(`Not a valid Jessica save (${i?.path.join('.') || 'root'}: ${i?.message})`)
   }
-  return r.data
+  const save = r.data
+  if (save.version === 1) {
+    // version 2 moved the limit to +10 and the Tiers to one turn (+2) each; only rules still on the old defaults change
+    if (save.rules.maxDial === 12) save.rules.maxDial = 10
+    if (save.rules.tiers.join() === '1,2,3,4,5') save.rules.tiers = [2, 4, 6, 8, 10]
+    save.version = 2
+  }
+  return save
 }
 
 /** Drops images of inventions that neither the state nor any undo step still references. */
@@ -214,15 +228,6 @@ export const heal = (n: number): Cmd => ({ kind: 'hp', title: `Restore ${n} HP`,
 export const setHp = (n: number): Cmd => ({ kind: 'hp', title: `Set HP to ${n}`, run: (s, r) => H.setHp(s, n, maxHp(s, r)) })
 export const setBaseMax = (n: number): Cmd => ({ kind: 'hp', title: `Base Max HP ${n}`, run: (s) => H.setBaseMax(s, n) })
 export const resetHp = (): Cmd => ({ kind: 'reset', title: 'HP reset to maximum', run: (s, r) => H.restoreHp(s, maxHp(s, r)) })
-
-// Monster control
-export const setControl = (c: ControlState | null): Cmd => ({
-  kind: 'control',
-  title: c ? `Control override: ${CONTROL_TEXT[c].name}` : 'Control override cleared',
-  run(s) {
-    s.controlOverride = c
-  },
-})
 
 // Features
 export const useLastStanding = (): Cmd => ({

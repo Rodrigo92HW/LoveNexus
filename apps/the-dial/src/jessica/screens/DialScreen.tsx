@@ -2,7 +2,7 @@ import { CircleGauge, Contrast, Heart, Rows3, Sparkles, Undo2 } from 'lucide-rea
 import { useState } from 'react'
 import { signed } from '@shared/journal'
 import { THRESHOLD_PCT } from '@shared/thresholds'
-import { Btn, cn, ConfirmBtn, Field, Input, int, IntInput, Panel, Seg, Sheet, signTone, ThresholdList } from '@shared/ui'
+import { Btn, cn, ConfirmBtn, Field, Input, int, IntInput, Panel, Sheet, signTone, ThresholdList } from '@shared/ui'
 import { DialWheel, STAT_ICON } from '../DialWheel'
 import * as E from '../engine'
 import { FEATURES, ROMAN } from '../features'
@@ -24,7 +24,6 @@ export function DialScreen() {
         <HpCard save={save} onOpen={() => setSheet('hp')} />
         <ControlCard save={save} onOpen={() => setSheet('control')} />
       </div>
-      <ControlOverride save={save} />
 
       <Panel title="The Dial" icon={CircleGauge} bodyClass="p-2">
         <DialWheel
@@ -33,7 +32,7 @@ export function DialScreen() {
           pointer={pointer}
           blocked={STATS.filter((t) => E.atLimit(s.dial, r, t).length > 0)}
           control={E.control(s, r, profile.base)}
-          monsterPct={E.monsterShare(s, r, profile.base).pct}
+          monsterPct={E.CONTROL_LEVEL[E.control(s, r, profile.base)]}
           onSelect={(stat) => act(E.rotate(stat)) && setPointer(stat)}
         />
         <p className="px-2 text-center text-sm text-zinc-400">Each tap turns the Dial once toward that statistic (Free Action).</p>
@@ -107,7 +106,7 @@ function ControlCard({ save, onOpen }: { save: Save; onOpen: () => void }) {
         </div>
         <div className="p-2.5">
           <div className={cn('text-[19px] leading-tight font-bold uppercase', c === 'jessica' ? 'text-zinc-50' : 'text-acc2', c === 'intervening' && 'animate-jitter')}>{E.CONTROL_TEXT[c].name}</div>
-          <div className="mt-1 text-[12px] text-zinc-400">{s.controlOverride ? 'GM override' : `Monster ${Math.floor(E.monsterShare(s, r, profile.base).pct)}%`}</div>
+          <div className="mt-1 text-[12px] text-zinc-400">{gapText(E.monsterShare(s, r, profile.base).gap)}</div>
         </div>
       </div>
     </button>
@@ -198,7 +197,7 @@ function StatTable({ save }: { save: Save }) {
           })}
         </tbody>
       </table>
-      <p className="text-xs text-zinc-500">Each Combat Stage is one Dial point: +1 to the statistic, and each ATK stage adds a die to damaging Features (a negative one removes a die, minimum 1). Limit {signed(r.maxDial)}.</p>
+      <p className="text-xs text-zinc-500">Each Combat Stage is one Dial point: +1 to the statistic, and each ATK stage adds a die to Crushing Cuddle (a negative one removes a die, minimum 1). A turn toward a statistic is +2: Features unlock one Tier per turn and their numbers count turns. Limit {signed(r.maxDial)}.</p>
     </Panel>
   )
 }
@@ -254,20 +253,11 @@ function HpControls({ save }: { save: Save }) {
   )
 }
 
-const OVERRIDE_LABEL: Record<ControlState | 'auto', string> = { auto: 'Auto', jessica: 'Jessica', intervening: 'Interv.', shared: 'Shared', monster: 'Monster' }
-
-/** Set who is in control at will; Auto follows the Dial. */
-function ControlOverride({ save }: { save: Save }) {
-  const act = useStore((s) => s.act)
-  return (
-    <Seg label="Set control" value={save.state.controlOverride ?? 'auto'} onChange={(k) => act(E.setControl(k === 'auto' ? null : k))} options={(['auto', ...CONTROL] as const).map((k) => ({ value: k, label: OVERRIDE_LABEL[k] }))} />
-  )
-}
+const gapText = (gap: number) => (gap > 0 ? `Upper half ahead by ${gap}` : gap < 0 ? `Lower half ahead by ${-gap}` : 'Halves even')
 
 function ControlControls({ save }: { save: Save }) {
   const { state: s, rules: r, profile } = save
   const m = E.monsterShare(s, r, profile.base)
-  const suggested = E.suggestedControl(m.pct, r)
   const c = E.control(s, r, profile.base)
   const half = (label: string, ts: Stat[], total: number) => (
     <div className="rounded bg-black p-2">
@@ -276,12 +266,7 @@ function ControlControls({ save }: { save: Save }) {
       <div className="text-[12px] text-zinc-400">{ts.map((t) => LABEL[t]).join(' + ')}</div>
     </div>
   )
-  const range: Record<ControlState, string> = {
-    jessica: '0%',
-    intervening: `under ${r.control.shared}%`,
-    shared: `${r.control.shared}%+`,
-    monster: `${r.control.monster}%`,
-  }
+  const range: Record<ControlState, string> = { jessica: `under +${E.CONTROL_GAP.intervening}`, intervening: `+${E.CONTROL_GAP.intervening}`, shared: `+${E.CONTROL_GAP.shared}`, monster: `+${E.CONTROL_GAP.monster}` }
   return (
     <>
       <div className="text-center">
@@ -293,22 +278,18 @@ function ControlControls({ save }: { save: Save }) {
         {half('Lower half', m.lowerStats, m.lower)}
       </div>
       <p className="text-center font-mono text-sm">
-        Lower half {m.shortfall > 0 ? `${Math.floor(m.shortfall)}% below the upper half` : 'not below the upper half'}
-        <span className="block">
-          Jessica −{r.control.jessicaBonus}%: <b className="text-acc2">Monster {Math.floor(m.pct)}%</b>
-        </span>
+        <b className="text-acc2">{gapText(m.gap)}</b>
       </p>
       <ul className="space-y-0.5 text-sm">
         {CONTROL.map((k) => (
-          <li key={k} className={cn('flex justify-between rounded px-2 py-1', k === suggested && 'bg-acc/15 font-bold')}>
+          <li key={k} className={cn('flex justify-between rounded px-2 py-1', k === c && 'bg-acc/15 font-bold')}>
             <span>{E.CONTROL_TEXT[k].name}</span>
             <span className="font-mono text-zinc-400">{range[k]}</span>
           </li>
         ))}
       </ul>
       {STATS.every((t) => profile.base[t] === 0) && <p className="text-sm text-amber-300">Base statistics are all 0. Enter Jessica's in Settings, or any rotation that raises the upper half hands the body to the monster.</p>}
-      <ControlOverride save={save} />
-      <p className="text-xs text-zinc-500">Statistic values are base + Combat Stages. Jessica's bonus is set in Settings. The app only suggests; the GM decides the narrative consequences.</p>
+      <p className="text-xs text-zinc-500">Jessica's +10 for the lower half is built into these numbers: without it the monster would step in at +10. Statistic values are base + Combat Stages. The app only suggests; the GM decides the narrative consequences.</p>
     </>
   )
 }

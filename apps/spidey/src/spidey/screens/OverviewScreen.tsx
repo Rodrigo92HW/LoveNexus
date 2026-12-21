@@ -8,7 +8,7 @@ import { roman } from '../features'
 import { CS_STATS, LABEL, type Save, STATS } from '../schema'
 import * as S from '../stones'
 import { useStore } from '../store'
-import { Gems } from './StonesScreen'
+import { Gems, MobilityControl } from './StonesScreen'
 
 export function OverviewScreen() {
   const save = useStore((s) => s.save)
@@ -65,9 +65,7 @@ function HpCard({ save, onOpen }: { save: Save; onOpen: () => void }) {
 
 function StatusCard({ save }: { save: Save }) {
   const act = useStore((s) => s.act)
-  const { state: s, profile: p, rules: r } = save
-  const res = S.reserves(p, r)
-  const on = E.suitOn(s)
+  const on = E.suitOn(save.state)
   return (
     <div className={cn('chamfer p-px [--c:10px]', on ? 'bg-zinc-700/80' : 'bg-loss/60')}>
       <div className="chamfer h-full bg-zinc-900 [--c:10px]">
@@ -76,10 +74,7 @@ function StatusCard({ save }: { save: Save }) {
           <span className="flex-1 font-bold tracking-wide uppercase italic">Status</span>
         </div>
         <div className="space-y-1.5 p-2.5">
-          <div className="flex items-baseline justify-between">
-            <span className="label">Mobility</span>
-            <span className="font-mono text-[24px] leading-none font-bold">{res.mobility}</span>
-          </div>
+          <MobilityControl save={save} />
           <Toggle checked={on} onChange={(v) => act(E.setSuit(v))} label={<span className="label">Stark Suit</span>} hint={on ? 'Operational' : <span className="text-loss font-bold">Unavailable</span>} />
         </div>
       </div>
@@ -89,7 +84,6 @@ function StatusCard({ save }: { save: Save }) {
 
 function StonesCard({ save }: { save: Save }) {
   const go = useStore((s) => s.go)
-  const act = useStore((s) => s.act)
   const { state: s, profile: p, rules: r } = save
   const res = S.reserves(p, r)
   const used = S.assigned(s.alloc)
@@ -97,7 +91,7 @@ function StonesCard({ save }: { save: Save }) {
   const over = free.stat < 0 || free.power < 0
   return (
     <Panel title="Stones" icon={Gem}>
-      {over && <p className="rounded-sm bg-amber-950 p-2 text-[15px] text-amber-200 ring-1 ring-amber-700">More Stones are assigned than this level gives. Resolve it on the Stones screen with an Allocation; nothing is removed for you.</p>}
+      {over && <p className="rounded-sm bg-amber-950 p-2 text-[15px] text-amber-200 ring-1 ring-amber-700">More Stones are assigned than this level gives. Take some off on the Stones screen; nothing is removed for you.</p>}
       <div className="grid grid-cols-2 gap-3">
         {(['stat', 'power'] as const).map((pool) => (
           <div key={pool}>
@@ -111,25 +105,11 @@ function StonesCard({ save }: { save: Save }) {
           </div>
         ))}
       </div>
-      <div className="space-y-0.5 text-[15px] text-zinc-300">
-        <div className="flex justify-between">
-          <span>In combat (Complex Action)</span>
-          <span className="font-mono font-bold">up to {S.limit('combat', res, r)}</span>
-        </div>
-        <div className="flex justify-between">
-          <span>Out of combat (Free Action)</span>
-          <span className={cn('font-mono font-bold', s.outOfCombatUsed && 'text-loss')}>{s.outOfCombatUsed ? 'used' : `up to ${S.limit('outside', res, r)}`}</span>
-        </div>
-      </div>
       <div className="grid grid-cols-2 gap-2">
         <Btn tone="acc" onClick={() => go('stones')}>
-          Redistribute
+          Move Stones
         </Btn>
-        {s.outOfCombatUsed ? (
-          <Btn onClick={() => act(E.recharge(r.recovery === 'scene' ? 'scene' : 'rest'))}>{r.recovery === 'scene' ? 'New Scene' : 'Rest'}</Btn>
-        ) : (
-          <Btn onClick={() => go('neighbor')}>Features</Btn>
-        )}
+        <Btn onClick={() => go('neighbor')}>Features</Btn>
       </div>
     </Panel>
   )

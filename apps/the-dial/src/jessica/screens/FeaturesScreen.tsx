@@ -5,7 +5,7 @@ import { signed } from '@shared/journal'
 import { Btn, cn, ConfirmBtn, DiceChip, Field, Input, int, Panel, Seg } from '@shared/ui'
 import { STAT_ICON } from '../DialWheel'
 import * as E from '../engine'
-import { type Action, ACTIONS, BLOOD_PRICE_HP, type FeatureDef, FEATURES, GROUP, leapDistance, ROMAN, saveDC } from '../features'
+import { type Action, ACTIONS, BLOOD_PRICE_HP, type FeatureDef, FEATURES, GROUP, leapDistance, ROMAN, saveDC, turns } from '../features'
 import { FEATURE_STATS, type FeatureStat, LABEL, type Save } from '../schema'
 import { useStore } from '../store'
 
@@ -88,9 +88,10 @@ function FeatureCard({ f, save }: { f: FeatureDef; save: Save }) {
   const { state: s, rules: r } = save
   const st = E.featureStatus(f, s, r)
   const req = r.tiers[f.tier - 1]!
-  const d = s.dial[f.stat]
+  const dial = s.dial[f.stat]
   const isLocked = st === 'locked'
-  const outs = f.calc?.(isLocked ? Math.max(d, req) : d, r, s) ?? [] // locked: show what it would give at unlock
+  const d = turns(isLocked ? Math.max(dial, req) : dial) // locked: show what it would give at unlock
+  const outs = f.calc?.(d, r, s) ?? []
   const Widget = WIDGETS[f.id]
   return (
     <Panel title={f.name} icon={STAT_ICON[f.stat]} right={<span className="text-acc2 font-mono text-[13px] font-bold">{`${LABEL[f.stat]} ${ROMAN[f.tier]}`}</span>}>
@@ -111,7 +112,7 @@ function FeatureCard({ f, save }: { f: FeatureDef; save: Save }) {
       {outs.length > 0 && (
         <div className="space-y-1">
           <div className="label">
-            {isLocked ? `Values at ${LABEL[f.stat]} ${signed(req)}` : `${GROUP[f.stat]} · ${LABEL[f.stat]} Dial ${signed(d)}`}
+            {isLocked ? `Values at ${LABEL[f.stat]} ${signed(req)} (${turns(req)} turns)` : `${GROUP[f.stat]} · ${LABEL[f.stat]} Dial ${signed(dial)} = ${d} turns`}
           </div>
           <dl className="grid grid-cols-2 gap-2">
             {outs.map((o) => (
@@ -269,7 +270,7 @@ const WIDGETS: Record<string, (p: WidgetProps) => ReactNode> = {
   bunnyCharm({ save, enabled }) {
     const act = useAct()
     const s = save.state
-    const perDay = Math.max(0, s.dial.spdef)
+    const perDay = Math.max(0, turns(s.dial.spdef))
     return (
       <Tool title="Rerolls today">
         <p>
@@ -294,7 +295,7 @@ const WIDGETS: Record<string, (p: WidgetProps) => ReactNode> = {
     return (
       <Tool title="Jump calculator">
         <p className="font-mono text-sm">
-          base {r.leap.base} + {r.leap.perDial} × SPD {signed(d)} + {r.leap.perJump} × {s.jumps} jump{s.jumps === 1 ? '' : 's'} = <b className="text-acc2 text-lg">{leapDistance(r, d, s.jumps)} m</b>
+          base {r.leap.base} + {r.leap.perDial} × {d} SPD turns + {r.leap.perJump} × {s.jumps} jump{s.jumps === 1 ? '' : 's'} = <b className="text-acc2 text-lg">{leapDistance(r, d, s.jumps)} m</b>
         </p>
         <div className="grid grid-cols-2 gap-2">
           <Btn tone="acc" disabled={!enabled} onClick={() => act(E.jump())}>

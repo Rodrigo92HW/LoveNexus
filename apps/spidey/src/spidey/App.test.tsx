@@ -16,10 +16,11 @@ function busySave(): Save {
   Object.assign(a.stat, { hp: 2, atk: 2, spd: 2 })
   Object.assign(a.power, { web: 5, punch: 3, versatile: 5, physiology: 6, spiderSense: 7 })
   const cmds = [
-    E.redistribute(a, 'allocate'),
+    E.setAllocation(a),
     E.restoreHp(),
     E.takeDamage(120, { reduce: true, reaction: false }),
     E.setCs('atk', 1),
+    E.spendMobility(),
     E.savePreset('Web Controller', a),
     E.saveWebConfig({ name: 'Elastic Rescue Line', maneuver: 'rescue', formulations: ['elastic', 'reinforced'], gmApproved: true }),
     E.recordWeb({ maneuver: 'bind', formulations: ['reinforced'], gmApproved: false }),
@@ -27,18 +28,15 @@ function busySave(): Save {
   return cmds.reduce((x, c) => E.exec(x, c), s)
 }
 
-it.each(TABS)('renders %s with a busy save, suit on and off, with a pending preview', (tab) => {
+it.each(TABS)('renders %s with a busy save, suit on and off', (tab) => {
   for (const off of [false, true]) {
     const save = off ? E.exec(busySave(), E.setSuit(false)) : busySave()
-    const pending = structuredClone(save.state.alloc)
-    pending.power.web -= 2
-    pending.power.hud += 2
-    useStore.setState({ save, tab, pending })
+    useStore.setState({ save, tab })
     expect(renderToString(<App />)).toContain('Spider')
   }
 })
 
 it.each(TABS)('renders %s on a fresh character', (tab) => {
-  useStore.setState({ save: newSave(), tab, pending: null })
+  useStore.setState({ save: newSave(), tab })
   expect(renderToString(<App />)).toContain('Spider-Man')
 })
